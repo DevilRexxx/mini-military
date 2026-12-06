@@ -2031,6 +2031,23 @@ export class GameRenderer {
     this.viewH = 540;
     this.uiCanvas = typeof document !== 'undefined' ? document.getElementById('uiCanvas') : null;
     this.uiCtx = this.uiCanvas ? this.uiCanvas.getContext('2d') : null;
+    // Mobile GPUs are the most common source of frame drops. Default phones
+    // and tablets to the lighter effect set and a slightly lower internal
+    // render resolution; players who want maximum eye-candy can pick
+    // Settings -> CONTROLS -> Graphics: HIGH.
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    const ua = String(nav.userAgent || '');
+    const mobile = /Android|iPhone|iPad|iPod|Mobile|Silk/i.test(ua);
+    const smallScreen = typeof window !== 'undefined'
+      && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
+    this.lowFx = Boolean(
+      mobile
+      || (nav.deviceMemory && nav.deviceMemory <= 3)
+      || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4 && smallScreen)
+    );
+    this.hardwareLowFx = this.lowFx;
+    this.minimumFx = false;
+    this.qualityMode = 'auto';
     this.phaser = null;
     this.ctx = null;
 
@@ -2651,8 +2668,32 @@ export class GameRenderer {
     }
   }
 
+  setLowFx(on) {
+    this.lowFx = Boolean(on);
+    if (this.phaser) {
+      this.phaser.lowFx = this.lowFx;
+      this.phaser.setRenderScale(this.lowFx ? 0.8 : 1);
+    }
+  }
+
+  setMinimumFx(on) {
+    this.minimumFx = Boolean(on);
+    if (this.phaser) {
+      this.phaser.lowFx = true;
+      this.phaser.setRenderScale(this.minimumFx ? 0.66 : 0.8);
+    }
+  }
+
+  applyQuality(mode) {
+    this.qualityMode = mode === 'low' || mode === 'high' ? mode : 'auto';
+    this.minimumFx = false;
+    if (this.qualityMode === 'low') this.setLowFx(true);
+    else if (this.qualityMode === 'high') this.setLowFx(false);
+    else this.setLowFx(this.hardwareLowFx);
+  }
+
   render(game) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.lowFx ? 1 : 1.35);
     const w = this.viewW;
     const h = this.viewH;
 

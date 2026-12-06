@@ -91,7 +91,15 @@ h1, h2, .mm-title, .mm-btn strong, .ammo-bar-btn, .badge, .streak-banner, .cente
 /* ==================== IN-GAME HUD ==================== */
 .hud {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  /* Auto HUD scale keeps panel size proportional across phone DPIs/screen
+     sizes. transform (not the non-standard zoom) behaves the same on every
+     Chromium/WebView build and stays crisp at any devicePixelRatio. */
+  transform: scale(var(--hud-scale, 1));
+  transform-origin: top left;
+  width: calc(100% / var(--hud-scale, 1));
+  height: calc(100% / var(--hud-scale, 1));
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -378,6 +386,17 @@ h1, h2, .mm-title, .mm-btn strong, .ammo-bar-btn, .badge, .streak-banner, .cente
 .t-type   { right: 138px; bottom: 146px; width: 46px; height: 30px; border-radius: 15px; font-size: 10px; }
 .t-swap   { left: 176px; bottom: 26px; width: 48px; height: 48px; font-size: 16px; }
 .t-rld    { left: 176px; bottom: 86px; width: 48px; height: 48px; font-size: 16px; }
+.t-jet    {
+  right: 230px; bottom: 26px; width: 50px; height: 50px; font-size: 20px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.92), rgba(12, 74, 110, 0.95));
+  border-color: #0b2a3d;
+}
+.t-jet.active {
+  background: linear-gradient(180deg, #7dd3fc, #0284c7 55%, #075985);
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.8), 0 4px 10px rgba(0, 0, 0, 0.65);
+  transform: scale(0.94);
+}
 .t-crouch { left: 136px; bottom: 146px; width: 44px; height: 44px; font-size: 16px; }
 .t-crouch.active {
   background: linear-gradient(180deg, #4b8f38, #2b591d);
@@ -1067,7 +1086,7 @@ h1, h2, .mm-title, .mm-btn strong, .ammo-bar-btn, .badge, .streak-banner, .cente
   position: absolute;
   inset: 0;
   background: rgba(10, 12, 16, 0.84);
-  backdrop-filter: blur(4px);
+  backdrop-filter: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1662,8 +1681,8 @@ h1, h2, .mm-title, .mm-btn strong, .ammo-bar-btn, .badge, .streak-banner, .cente
 /* HUD glass panels: deeper contrast + subtle rim light */
 .hud-vitals,
 .pro-menu-card {
-  backdrop-filter: blur(7px) saturate(1.15);
-  -webkit-backdrop-filter: blur(7px) saturate(1.15);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 /* Names / kills panel must stay crisp: no blurred backdrop behind the text. */
 .hud-right-top {
@@ -3360,6 +3379,7 @@ body.deathcam #touchActions { opacity: 0.35; }
         <button id="tZoom" class="t-btn t-zoom"><img class="t-ico" src="assets/custom/icons/crosshair_small.png" alt="" /> <span id="zoomValTouch">1x</span></button>
         <button id="tMelee" class="t-btn danger t-melee" title="Melee">🔪</button>
         <button id="tNade" class="t-btn warn t-nade" title="Throw Grenade"><img class="t-ico" src="assets/custom/icons/grenade.png" alt="" /></button>
+        <button id="tJet" class="t-btn t-jet" title="Jetpack (hold)">🔥</button>
         <button id="tSwap" class="t-btn t-swap" title="Swap Weapon"><img class="t-ico" src="assets/custom/icons/refresh.png" alt="" /></button>
         <button id="tReload" class="t-btn t-rld" title="Reload"><img class="t-ico" src="assets/custom/icons/refresh.png" alt="" /></button>
         <button id="tCrouch" class="t-btn t-crouch" title="Crouch Toggle"><img class="t-ico" src="assets/custom/icons/crouch.png" alt="" /></button>
@@ -3630,7 +3650,7 @@ body.deathcam #touchActions { opacity: 0.35; }
           </div>
           <div class="setup-pill">
             <span>Ammo &amp; Nitro</span>
-            <strong style="color:#4ade80;font-size:11px;">∞ Unlimited ON</strong>
+            <strong id="setupAmmoNitro" style="color:#4ade80;font-size:11px;">∞ Unlimited ON</strong>
           </div>
           </div>
         </div>
@@ -3945,6 +3965,11 @@ body.deathcam #touchActions { opacity: 0.35; }
               <strong id="valBtnScale">1.0x</strong>
             </div>
             <div class="set-row">
+              <span>HUD Panel Size</span>
+              <input id="setHudSize" type="range" min="0.8" max="1.25" step="0.05" value="1" />
+              <strong id="valHudSize">1.00x</strong>
+            </div>
+            <div class="set-row">
               <span>Move Joystick Size</span>
               <input id="setLeftStickRadius" type="range" min="44" max="92" step="2" value="58" />
               <strong id="valLeftStickRadius">58px</strong>
@@ -3977,6 +4002,15 @@ body.deathcam #touchActions { opacity: 0.35; }
               <span>Kill Feed Size</span>
               <input id="setKillfeedScale" type="range" min="0.75" max="1.3" step="0.05" value="1" />
               <strong id="valKillfeedScale">100%</strong>
+            </div>
+            <div class="set-row">
+              <span>Graphics Quality</span>
+              <select id="setGraphicsQuality" class="voice-select" aria-label="Graphics quality">
+                <option value="auto">AUTO (Adaptive)</option>
+                <option value="high">HIGH</option>
+                <option value="low">LOW (Best FPS)</option>
+              </select>
+              <strong id="valGraphicsQuality">AUTO</strong>
             </div>
             <div class="set-row toggle-row">
               <span>Damage Numbers</span>
@@ -8007,8 +8041,13 @@ class PhaserArenaBridge {
     this.ready = false;
     this.failed = false;
     this.latestGame = null;
-    this.curW = hostRenderer.viewW || 960;
-    this.curH = hostRenderer.viewH || 540;
+    // Render the 3D-ish world at a slightly lower internal resolution on
+    // phones and upscale it with CSS. The HUD stays full resolution, so text
+    // stays crisp while the expensive WebGL scene gets much cheaper.
+    this.renderScale = hostRenderer.lowFx ? 0.8 : 1;
+    this.curW = Math.max(320, Math.round((hostRenderer.viewW || 960) * this.renderScale));
+    this.curH = Math.max(180, Math.round((hostRenderer.viewH || 540) * this.renderScale));
+    this.lowFx = Boolean(hostRenderer.lowFx);
 
     if (typeof window === 'undefined' || typeof window.Phaser === 'undefined' || !canvas) {
       this.failed = true;
@@ -8464,7 +8503,7 @@ class PhaserArenaBridge {
             node.jetGlow.setPosition(-facing * 13, 15);
             node.jetGlow.setTint(isBoost ? 0x38bdf8 : 0xff7b1c);
             node.jetGlow.setScale(0.42 + Math.random() * 0.25, 0.72 + Math.random() * 0.35);
-            if (Math.random() < 0.48) {
+            if (!bridge.lowFx && Math.random() < 0.48) {
               this.emitFire.emitParticleAt(sx - facing * 13, sy + 16, 1);
             }
           }
@@ -8479,7 +8518,7 @@ class PhaserArenaBridge {
             node.muzzleOrb.setAlpha(Math.min(1, s.muzzleFlash));
             if (s.muzzleFlash > 0.72 && !s._gpuFlashed) {
               s._gpuFlashed = true;
-              this.emitSpark.explode(4, sx + mx, sy + my);
+              this.emitSpark.explode(bridge.lowFx ? 2 : 4, sx + mx, sy + my);
             }
           } else {
             s._gpuFlashed = false;
@@ -8596,7 +8635,7 @@ class PhaserArenaBridge {
             g.fillCircle(p.x, p.y, 6);
             g.fillStyle(0xfef08a, 0.9);
             g.fillCircle(p.x - p.vx * 0.012, p.y - p.vy * 0.012, 4.5);
-            if (Math.random() < 0.65) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
+            if (Math.random() < (bridge.lowFx ? 0.2 : 0.65)) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
           } else if (p.kind === 'flame') {
             const a = Math.max(0.2, p.life / p.maxLife);
             g.fillStyle(a > 0.5 ? 0xffea61 : 0xff6b1a, a * 0.8);
@@ -8626,9 +8665,9 @@ class PhaserArenaBridge {
           if (pt.starburst) {
             if (!pt._gpuFired) {
               pt._gpuFired = true;
-              this.emitFire.explode(22, pt.x, pt.y);
-              this.emitSpark.explode(16, pt.x, pt.y);
-              this.emitSmoke.explode(12, pt.x, pt.y);
+              this.emitFire.explode(bridge.lowFx ? 9 : 22, pt.x, pt.y);
+              this.emitSpark.explode(bridge.lowFx ? 7 : 16, pt.x, pt.y);
+              this.emitSmoke.explode(bridge.lowFx ? 5 : 12, pt.x, pt.y);
               this.spawnShockwave(pt.x, pt.y, pt.size || 72);
               const nowMs = Date.now();
               if (nowMs - this.lastShakeTrigger > 90) {
@@ -8776,12 +8815,12 @@ class PhaserArenaBridge {
         for (const sp of this.mapSprites) sp.setVisible(true);
         if (this.bgSprite) this.bgSprite.setVisible(true);
 
-        this.cameras.main.setZoom(Math.max(0.05, camZ));
+        this.cameras.main.setZoom(Math.max(0.05, camZ * this.renderScale));
         this.cameras.main.centerOn(camX, camY);
 
         // Keep world-space labels screen-sized so zooming out to 6x shows the
         // whole map without shrinking names/HP bars into unreadable pixels.
-        const invZ = 1 / Math.max(0.05, camZ);
+        const invZ = 1 / Math.max(0.05, camZ * this.renderScale);
         const labelScale = 0.25 * invZ;
         for (const node of this.soldiersMap.values()) {
           node.hpGfx.setScale(invZ);
@@ -8810,8 +8849,17 @@ class PhaserArenaBridge {
     }
 
     try {
+      // Phaser.AUTO guesses the renderer from browser flags and throws "Must
+      // set explicit renderType" when WebGL is unavailable (some WebViews and
+      // headless test runs). Probe once and pick explicitly so we always boot.
+      let canWebGL = false;
+      try {
+        const probe = document.createElement('canvas');
+        canWebGL = Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+      } catch { canWebGL = false; }
+      this.renderType = canWebGL ? Phaser.WEBGL : Phaser.CANVAS;
       this.game = new Phaser.Game({
-        type: Phaser.AUTO,
+        type: this.renderType,
         canvas,
         width: this.curW,
         height: this.curH,
@@ -8822,7 +8870,7 @@ class PhaserArenaBridge {
         input: false,
         disableContextMenu: false,
         backgroundColor: '#0d131d',
-        antialias: true,
+        antialias: !bridge.lowFx,
         powerPreference: 'high-performance',
         banner: false,
         audio: { noAudio: true },
@@ -8837,13 +8885,29 @@ class PhaserArenaBridge {
 
   resize(w, h) {
     if (this.failed || !this.game || !this.game.scale) return;
-    if (this.curW !== w || this.curH !== h) {
-      this.curW = w;
-      this.curH = h;
+    const rw = Math.max(320, Math.round(w * this.renderScale));
+    const rh = Math.max(180, Math.round(h * this.renderScale));
+    if (this.curW !== rw || this.curH !== rh) {
+      this.curW = rw;
+      this.curH = rh;
       try {
-        this.game.scale.resize(w, h);
+        this.game.scale.resize(rw, rh);
       } catch { /* ignore */ }
     }
+    // Phaser's canvas is smaller than the stage now; stretch it back to fill.
+    if (this.canvas) {
+      this.canvas.style.width = `${w}px`;
+      this.canvas.style.height = `${h}px`;
+    }
+  }
+
+  setRenderScale(scale) {
+    const next = Math.max(0.6, Math.min(1, Number(scale) || 1));
+    if (Math.abs(next - this.renderScale) < 0.01) return;
+    this.renderScale = next;
+    this.curW = 0;
+    this.curH = 0;
+    this.resize(this.host.viewW || 960, this.host.viewH || 540);
   }
 
   sync(game) {
@@ -10872,6 +10936,23 @@ class GameRenderer {
     this.viewH = 540;
     this.uiCanvas = typeof document !== 'undefined' ? document.getElementById('uiCanvas') : null;
     this.uiCtx = this.uiCanvas ? this.uiCanvas.getContext('2d') : null;
+    // Mobile GPUs are the most common source of frame drops. Default phones
+    // and tablets to the lighter effect set and a slightly lower internal
+    // render resolution; players who want maximum eye-candy can pick
+    // Settings -> CONTROLS -> Graphics: HIGH.
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    const ua = String(nav.userAgent || '');
+    const mobile = /Android|iPhone|iPad|iPod|Mobile|Silk/i.test(ua);
+    const smallScreen = typeof window !== 'undefined'
+      && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
+    this.lowFx = Boolean(
+      mobile
+      || (nav.deviceMemory && nav.deviceMemory <= 3)
+      || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4 && smallScreen)
+    );
+    this.hardwareLowFx = this.lowFx;
+    this.minimumFx = false;
+    this.qualityMode = 'auto';
     this.phaser = null;
     this.ctx = null;
 
@@ -11492,8 +11573,32 @@ class GameRenderer {
     }
   }
 
+  setLowFx(on) {
+    this.lowFx = Boolean(on);
+    if (this.phaser) {
+      this.phaser.lowFx = this.lowFx;
+      this.phaser.setRenderScale(this.lowFx ? 0.8 : 1);
+    }
+  }
+
+  setMinimumFx(on) {
+    this.minimumFx = Boolean(on);
+    if (this.phaser) {
+      this.phaser.lowFx = true;
+      this.phaser.setRenderScale(this.minimumFx ? 0.66 : 0.8);
+    }
+  }
+
+  applyQuality(mode) {
+    this.qualityMode = mode === 'low' || mode === 'high' ? mode : 'auto';
+    this.minimumFx = false;
+    if (this.qualityMode === 'low') this.setLowFx(true);
+    else if (this.qualityMode === 'high') this.setLowFx(false);
+    else this.setLowFx(this.hardwareLowFx);
+  }
+
   render(game) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.lowFx ? 1 : 1.35);
     const w = this.viewW;
     const h = this.viewH;
 
@@ -12741,6 +12846,7 @@ class GameEngine {
     this.hitmarkerTimer = 0;
     this.hitmarkerKind = 'hit';
     this.shakeScale = 1;
+    this.lowFx = Boolean(renderer?.lowFx);
     this.showDamageNumbers = true;
     this.hitmarkerSound = true;
     this.damageDirs = [];
@@ -12805,6 +12911,7 @@ class GameEngine {
       wantPickup: false,
       wantZoom: false,
       touchCrouch: false,
+      touchJet: false,
     };
 
     this.touch = {
@@ -12824,18 +12931,28 @@ class GameEngine {
 
   setMods(nextMods) {
     this.mods = { ...this.mods, ...(nextMods || {}) };
-    if (this.player) {
-      if (this.mods.unlimitedNitro) this.player.fuel = this.player.maxFuel;
-      if (this.mods.unlimitedAmmo) {
-        for (const w of [...this.player.weapons, this.player.dualWeapon]) {
-          if (!w) continue;
-          const cap = WEAPONS[w.id]?.ammoCapacity || 0;
-          if (cap > 0 && w.ammo <= 0) w.ammo = cap;
-          w.reloading = false;
+    this.applyMods();
+    this.emitHud();
+  }
+
+  // Keep the hidden mods authoritative: whenever unlimited ammo/nitro is on,
+  // actually top up the player's current kit. This also runs after every
+  // respawn and match start, so a saved toggle can never silently stop working.
+  applyMods() {
+    if (!this.player) return;
+    if (this.mods.unlimitedNitro) this.player.fuel = this.player.maxFuel;
+    if (this.mods.unlimitedAmmo) {
+      for (const w of [...this.player.weapons, this.player.dualWeapon]) {
+        if (!w) continue;
+        const cap = WEAPONS[w.id]?.ammoCapacity || 0;
+        if (cap > 0) {
+          w.ammo = cap;
+          w.reserve = Math.max(w.reserve || 0, cap);
         }
+        w.reloading = false;
+        w.reloadTimer = 0;
       }
     }
-    this.emitHud();
   }
 
   equipCustomWeapon(weaponId) {
@@ -13265,6 +13382,7 @@ class GameEngine {
     this.renderAlpha = 1;
 
     this.state = 'playing';
+    this.applyMods();
     this.emitHud();
   }
 
@@ -13401,6 +13519,7 @@ class GameEngine {
     this.renderAlpha = 1;
 
     this.state = 'playing';
+    this.applyMods();
     this.emitHud();
   }
 
@@ -13420,13 +13539,16 @@ class GameEngine {
       reload: Boolean(prev.reload || inp.reload),
       pickup: Boolean(prev.pickup || inp.pickup),
       zoom: false,
+      unlimitedAmmo: Boolean(inp.unlimitedAmmo),
+      unlimitedNitro: Boolean(inp.unlimitedNitro),
+      unlimitedBombs: Boolean(inp.unlimitedBombs),
     });
   }
 
   getRemoteInput(peerId) {
     const inp = this.remoteInputs.get(peerId);
     if (!inp) {
-      return { moveX: 0, jet: false, crouch: false, aimAngle: 0, shoot: false, melee: false, throwNade: false, cycleNade: false, switchWeapon: false, reload: false, pickup: false, zoom: false };
+      return { moveX: 0, jet: false, crouch: false, aimAngle: 0, shoot: false, melee: false, throwNade: false, cycleNade: false, switchWeapon: false, reload: false, pickup: false, zoom: false, unlimitedAmmo: false, unlimitedNitro: false, unlimitedBombs: false };
     }
     const copy = { ...inp };
     inp.melee = false;
@@ -13619,6 +13741,7 @@ class GameEngine {
     ];
     s.activeSlot = 0;
     s.grenades = { fragnade: 3, gasnade: 1, proxynade: 1, empnade: 1 };
+    if (s.isPlayer) this.applyMods();
   }
 
   step(dt) {
@@ -13702,6 +13825,9 @@ class GameEngine {
           switchWeapon: inp.switchWeapon,
           reload: inp.reload,
           pickup: inp.pickup,
+          unlimitedAmmo: Boolean(this.mods.unlimitedAmmo),
+          unlimitedNitro: Boolean(this.mods.unlimitedNitro),
+          unlimitedBombs: Boolean(this.mods.unlimitedBombs),
         });
       }
     }
@@ -13728,7 +13854,7 @@ class GameEngine {
 
     this.hudSyncTimer -= dt;
     if (this.hudSyncTimer <= 0) {
-      this.hudSyncTimer = 0.08;
+      this.hudSyncTimer = 0.1;
       this.emitHud();
     }
   }
@@ -13835,7 +13961,7 @@ class GameEngine {
 
     this.hudSyncTimer -= dt;
     if (this.hudSyncTimer <= 0) {
-      this.hudSyncTimer = 0.08;
+      this.hudSyncTimer = 0.1;
       this.emitHud();
     }
   }
@@ -13873,6 +13999,7 @@ class GameEngine {
       const L = this.touch.left;
       const R = this.touch.right;
       if (this.input.touchCrouch) crouch = true;
+      if (this.input.touchJet) jet = true;
       if (L.active) {
         if (Math.abs(L.dx) > 0.11) {
           const sign = Math.sign(L.dx);
@@ -13955,6 +14082,22 @@ class GameEngine {
         ? this.getRemoteInput(s.peerId)
         : updateAIController(s, dt, this);
 
+    // A weapon swap must not fire the old gun on the same tap. Suppress shoot
+    // briefly and clear any recoil shake so switching feels clean.
+    s.weaponSwitchLock = Math.max(0, (s.weaponSwitchLock || 0) - dt);
+    s.switchGrace = Math.max(0, (s.switchGrace || 0) - dt);
+    if (s.weaponSwitchLock > 0) inp.shoot = false;
+
+    // In online matches the host simulates every client, so remember each
+    // client's own mod flags instead of only using the host's settings.
+    if (s.peerId) {
+      s.netMods = {
+        unlimitedAmmo: Boolean(inp.unlimitedAmmo),
+        unlimitedNitro: Boolean(inp.unlimitedNitro),
+        unlimitedBombs: Boolean(inp.unlimitedBombs),
+      };
+    }
+
     s.aimAngle = inp.aimAngle;
     const wasCrouching = s.crouching;
     const wantCrouch = Boolean(inp.crouch);
@@ -13982,7 +14125,7 @@ class GameEngine {
     // Cycle grenade
     if (inp.cycleNade) {
       const idx = NADE_ORDER.indexOf(s.activeGrenade);
-      const infBombs = s.isPlayer && this.mods.unlimitedBombs;
+      const infBombs = s.isPlayer ? this.mods.unlimitedBombs : Boolean(s.netMods?.unlimitedBombs);
       for (let i = 1; i <= NADE_ORDER.length; i++) {
         const cand = NADE_ORDER[(idx + i) % NADE_ORDER.length];
         if (infBombs || s.grenades[cand] > 0) {
@@ -13997,8 +14140,15 @@ class GameEngine {
     if (inp.switchWeapon && s.weapons[1]) {
       s.activeSlot = 1 - s.activeSlot;
       s.dualWeapon = null;
+      s.weaponSwitchLock = 0.3;
+      s.switchGrace = 0.4;
+      // Never let the freshly drawn gun fire from the same tap that swapped it.
+      inp.shoot = false;
       this.clampZoomToWeapon();
-      if (s.isPlayer) sfx.playSwitch();
+      if (s.isPlayer) {
+        this.shake = 0;
+        sfx.playSwitch();
+      }
     }
 
     // Zoom cycle (player)
@@ -14027,7 +14177,7 @@ class GameEngine {
     s.vy += grav * dt;
 
     // Jetpack (Unlimited Nitro mod keeps fuel locked at maxFuel)
-    const infNitro = s.isPlayer && this.mods.unlimitedNitro;
+    const infNitro = s.isPlayer ? this.mods.unlimitedNitro : Boolean(s.netMods?.unlimitedNitro);
     if (infNitro) {
       s.fuel = s.maxFuel;
     }
@@ -14042,7 +14192,7 @@ class GameEngine {
         s.fuelPause = 0.38;
       }
 
-      if (Math.random() < 0.25) {
+      if (!this.lowFx && Math.random() < 0.25) {
         this.particles.push({
           x: s.x - Math.cos(s.aimAngle) * 8,
           y: s.y + 12,
@@ -14270,7 +14420,7 @@ class GameEngine {
   }
 
   tryFireWeapon(s, wpn, isDual) {
-    const isInfAmmo = s.isPlayer && this.mods.unlimitedAmmo;
+    const isInfAmmo = s.isPlayer ? this.mods.unlimitedAmmo : Boolean(s.netMods?.unlimitedAmmo);
     if (isInfAmmo) wpn.reloading = false;
     if (wpn.reloading || wpn.cooldown > 0) return;
     const st = WEAPONS[wpn.id];
@@ -14303,7 +14453,7 @@ class GameEngine {
     const recoilForce = (st.recoil || 8) * 3.5;
     s.vx -= Math.cos(s.aimAngle) * recoilForce * 0.45;
     s.vy -= Math.sin(s.aimAngle) * recoilForce * 0.25;
-    if (s.isPlayer) {
+    if (s.isPlayer && !(s.switchGrace > 0)) {
       this.shake = Math.min(10, this.shake + (st.recoil || 6) * 0.14);
     }
 
@@ -14320,7 +14470,7 @@ class GameEngine {
         spin: (Math.random() - 0.5) * 18,
         life: 1.4,
       });
-      if (this.shells.length > 70) this.shells.shift();
+      if (this.shells.length > (this.lowFx ? 34 : 70)) this.shells.shift();
     }
 
     const muzzleX = s.x + Math.cos(s.aimAngle) * 22;
@@ -14791,7 +14941,9 @@ class GameEngine {
     // Core HDR starburst flare + shockwave ring + fireballs + rising smoke
     this.particles.push({ x, y, vx: 0, vy: 0, size: radius * 0.85, color: '#fff8d6', life: 0.22, maxLife: 0.22, starburst: true });
     this.particles.push({ x, y, vx: 0, vy: 0, size: radius * 0.68, color: '#ffae38', life: 0.3, maxLife: 0.3, ring: true });
-    for (let k = 0; k < 18; k++) {
+    const fireCount = this.lowFx ? 8 : 18;
+    const smokeCount = this.lowFx ? 5 : 12;
+    for (let k = 0; k < fireCount; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 90 + Math.random() * 260;
       this.particles.push({
@@ -14804,7 +14956,7 @@ class GameEngine {
         maxLife: 0.5,
       });
     }
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < smokeCount; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 25 + Math.random() * 90;
       this.particles.push({
@@ -15213,8 +15365,9 @@ class GameEngine {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
     }
-    if (this.particles.length > 85) {
-      this.particles.splice(0, this.particles.length - 85);
+    const particleCap = this.lowFx ? 45 : 85;
+    if (this.particles.length > particleCap) {
+      this.particles.splice(0, this.particles.length - particleCap);
     }
     for (const s of this.soldiers) {
       if (s.chatTimer > 0) {
@@ -16851,6 +17004,8 @@ const DEFAULT_PROFILE = {
   },
   hudPrefs: {
     btnScale: 1,
+    hudSize: 1,
+    graphics: 'auto',
     opacity: 1,
     leftStickRadius: 58,
     rightStickRadius: 62,
@@ -18200,11 +18355,28 @@ function syncLandscapeStage() {
   stageEl.style.left = isRotatedLandscape ? `${vw}px` : '0px';
   renderer.viewW = w;
   renderer.viewH = h;
+  // CSS pixels are already density-independent (a 12px font is roughly the
+  // same physical size on every phone), so the HUD must NOT be multiplied by
+  // a resolution/DPI ratio. Doing that made phones show a tiny HUD and tablets
+  // a huge one. Keep one fixed baseline and let the user slider adjust it.
+  const autoScale = 1;
+  const userScale = Math.max(0.8, Math.min(1.25, Number(profile?.hudPrefs?.hudSize) || 1));
+  const hudScale = autoScale * userScale;
+  document.documentElement.style.setProperty('--hud-scale', hudScale.toFixed(3));
+  renderer.uiScale = hudScale;
 }
 
 function toStageCoords(clientX, clientY) {
   if (!isRotatedLandscape) return { x: clientX, y: clientY };
   return { x: clientY, y: window.innerWidth - clientX };
+}
+
+// HUD buttons live inside a zoomed layer, so their layout offsets are in
+// unzoomed HUD pixels. Use this only while dragging HUD elements.
+function toHudCoords(clientX, clientY) {
+  const pt = toStageCoords(clientX, clientY);
+  const s = renderer.uiScale || 1;
+  return { x: pt.x / s, y: pt.y / s };
 }
 
 async function enterLandscapeFullscreen() {
@@ -18691,6 +18863,7 @@ const game = new GameEngine(renderer, updateHud, handleMatchEnd);
 // Debug hook for local smoke tests only; normal players never see it.
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('debug')) {
   window.game = game;
+  window.renderer = renderer;
 }
 
 // ================== BUILD CHOOSE-A-MAP GRID (10 AUTHENTIC MAPS) ==================
@@ -18822,6 +18995,19 @@ function syncModButtons() {
     const key = btn.dataset.mod;
     btn.classList.toggle('active', Boolean(profile.mods[key]));
   });
+  const badge = document.getElementById('setupAmmoNitro');
+  if (badge) {
+    const ammo = profile.mods.unlimitedAmmo !== false;
+    const nitro = profile.mods.unlimitedNitro !== false;
+    badge.textContent = ammo && nitro
+      ? '∞ Unlimited ON'
+      : ammo
+        ? '∞ Ammo • Nitro OFF'
+        : nitro
+          ? 'Ammo OFF • ∞ Nitro'
+          : '⚠ Unlimited OFF';
+    badge.style.color = ammo && nitro ? '#4ade80' : '#fbbf24';
+  }
 }
 
 document.querySelectorAll('.mod-btn').forEach((btn) => {
@@ -18893,6 +19079,8 @@ function launchGame() {
   lastHudWpnKey = '';
   lastHudNadeKey = '';
   game.input.touchCrouch = false;
+  game.input.touchJet = false;
+  document.getElementById('tJet')?.classList.remove('active');
   const tcBtn = document.getElementById('tCrouch');
   if (tcBtn) tcBtn.classList.remove('active');
   setModeSelection(selectedMode);
@@ -19056,6 +19244,8 @@ function launchMultiplayerFromCfg(cfg, isHost) {
   lastHudWpnKey = '';
   lastHudNadeKey = '';
   game.input.touchCrouch = false;
+  game.input.touchJet = false;
+  document.getElementById('tJet')?.classList.remove('active');
   const tcBtn = document.getElementById('tCrouch');
   if (tcBtn) tcBtn.classList.remove('active');
 
@@ -19352,6 +19542,9 @@ function applyHudPrefs() {
   const damageNumbers = hp.damageNumbers !== false;
   const hitmarkerSound = hp.hitmarkerSound !== false;
   const killcam = hp.killcam !== false;
+  const graphics = hp.graphics === 'low' || hp.graphics === 'high' ? hp.graphics : 'auto';
+  renderer.applyQuality(graphics);
+  game.lowFx = renderer.lowFx;
   const voiceLines = hp.voiceLines !== false;
   const voicePack = hp.voicePack !== false;
   voice.setEnabled(voiceLines);
@@ -19420,6 +19613,20 @@ function applyHudPrefs() {
   const cLeftS = document.getElementById('custLeftRad');
   const cRightS = document.getElementById('custRightRad');
   if (sScale) { sScale.value = scale; document.getElementById('valBtnScale').textContent = `${scale.toFixed(2)}x`; }
+  const sHud = document.getElementById('setHudSize');
+  if (sHud) {
+    const hs = Number(profile.hudPrefs?.hudSize) || 1;
+    sHud.value = hs;
+    const hv = document.getElementById('valHudSize');
+    if (hv) hv.textContent = `${hs.toFixed(2)}x`;
+  }
+  const sGfx = document.getElementById('setGraphicsQuality');
+  if (sGfx) {
+    const gfx = ['low', 'high', 'auto'].includes(profile.hudPrefs?.graphics) ? profile.hudPrefs.graphics : 'auto';
+    sGfx.value = gfx;
+    const gv = document.getElementById('valGraphicsQuality');
+    if (gv) gv.textContent = gfx.toUpperCase();
+  }
   if (sOp) { sOp.value = op; document.getElementById('valHudOpacity').textContent = `${Math.round(op * 100)}%`; }
   if (sLeft) { sLeft.value = leftR; document.getElementById('valLeftStickRadius').textContent = `${leftR}px`; }
   if (sRight) { sRight.value = rightR; document.getElementById('valRightStickRadius').textContent = `${rightR}px`; }
@@ -19536,6 +19743,21 @@ bindPrefRange('setRightStickRadius', 'rightStickRadius');
 bindPrefRange('custRightRad', 'rightStickRadius');
 bindPrefRange('setShakeScale', 'shakeScale');
 bindPrefRange('setKillfeedScale', 'killfeedScale');
+
+document.getElementById('setHudSize')?.addEventListener('input', (e) => {
+  profile.hudPrefs.hudSize = Math.max(0.8, Math.min(1.25, Number(e.target.value) || 1));
+  saveProfile();
+  syncLandscapeStage();
+  applyHudPrefs();
+});
+
+document.getElementById('setGraphicsQuality')?.addEventListener('change', (e) => {
+  const val = ['low', 'high', 'auto'].includes(e.target.value) ? e.target.value : 'auto';
+  profile.hudPrefs.graphics = val;
+  saveProfile();
+  applyHudPrefs();
+  showProgressToast(val === 'low' ? '⚡ GRAPHICS: LOW' : val === 'high' ? '✨ GRAPHICS: HIGH' : '⚙ GRAPHICS: AUTO');
+});
 
 document.getElementById('setDamageNumbers')?.addEventListener('click', () => {
   profile.hudPrefs.damageNumbers = !(profile.hudPrefs.damageNumbers !== false);
@@ -19755,7 +19977,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
     e.stopPropagation();
     dragBtn = btn;
     dragKind = 'btn';
-    const pt = toStageCoords(e.clientX, e.clientY);
+    const pt = toHudCoords(e.clientX, e.clientY);
     dragOffX = pt.x - btn.offsetLeft;
     dragOffY = pt.y - btn.offsetTop;
   });
@@ -19769,7 +19991,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
     e.stopPropagation();
     dragBtn = el;
     dragKind = id === 'custLeftStick' ? 'leftStick' : 'rightStick';
-    const pt = toStageCoords(e.clientX, e.clientY);
+    const pt = toHudCoords(e.clientX, e.clientY);
     const r = el.offsetWidth * 0.5;
     dragOffX = pt.x - (el.offsetLeft + r);
     dragOffY = pt.y - (el.offsetTop + r);
@@ -19777,7 +19999,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
 });
 window.addEventListener('pointermove', (e) => {
   if (!isCustomizingHud || !dragBtn) return;
-  const pt = toStageCoords(e.clientX, e.clientY);
+  const pt = toHudCoords(e.clientX, e.clientY);
   const w = renderer.viewW || 960;
   const h = renderer.viewH || 540;
   if (dragKind === 'btn') {
@@ -20112,6 +20334,30 @@ bindTouchBtn('tSwap', () => { game.input.wantSwitch = true; });
 bindTouchBtn('tCycleNade', () => { game.input.wantCycleNade = true; });
 bindTouchBtn('tNade', () => { game.input.wantGrenade = true; });
 bindTouchBtn('tMelee', () => { game.input.wantMelee = true; });
+
+// Hold-to-jet button so mobile players do not need to discover the
+// "push the left stick up" gesture (especially with Unlimited Nitro).
+const tJetBtn = document.getElementById('tJet');
+if (tJetBtn) {
+  const setTouchJet = (on) => {
+    game.input.touchJet = Boolean(on);
+    tJetBtn.classList.toggle('active', Boolean(on));
+  };
+  tJetBtn.addEventListener('touchstart', (e) => {
+    if (isCustomizingHud) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sfx.ensureContext();
+    setTouchJet(true);
+  }, { passive: false });
+  const release = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setTouchJet(false);
+  };
+  tJetBtn.addEventListener('touchend', release, { passive: false });
+  tJetBtn.addEventListener('touchcancel', release, { passive: false });
+}
 const tCrouchBtn = document.getElementById('tCrouch');
 if (tCrouchBtn) {
   let lastCrouchTs = 0;
@@ -20271,10 +20517,59 @@ window.addEventListener('touchcancel', endTouch);
 
 // Main 60fps loop
 let lastTime = performance.now();
+let fpsFrames = 0;
+let fpsStart = performance.now();
+let slowSeconds = 0;
+let slowLowSeconds = 0;
+let lastWasPlaying = false;
+function adaptQuality(now) {
+  if (game.state !== 'playing') {
+    fpsFrames = 0;
+    fpsStart = now;
+    slowSeconds = 0;
+    slowLowSeconds = 0;
+    lastWasPlaying = false;
+    return;
+  }
+  if (!lastWasPlaying) {
+    lastWasPlaying = true;
+    fpsFrames = 0;
+    fpsStart = now;
+    slowSeconds = 0;
+    slowLowSeconds = 0;
+    return;
+  }
+  fpsFrames++;
+  const span = now - fpsStart;
+  if (span < 1000) return;
+  const fps = (fpsFrames * 1000) / span;
+  fpsFrames = 0;
+  fpsStart = now;
+  if (renderer.qualityMode && renderer.qualityMode !== 'auto') return;
+  if (fps < 50) slowSeconds++;
+  else slowSeconds = 0;
+  if (slowSeconds >= 2 && !renderer.lowFx) {
+    renderer.setLowFx(true);
+    game.lowFx = true;
+    showProgressToast('⚡ PERFORMANCE MODE ON');
+  }
+  // Still slow with the light effect set: render the world at a lower
+  // internal resolution too. The HUD stays full resolution.
+  if (renderer.lowFx && !renderer.minimumFx) {
+    if (fps < 45) slowLowSeconds++;
+    else slowLowSeconds = 0;
+    if (slowLowSeconds >= 3) {
+      renderer.setMinimumFx(true);
+      game.lowFx = true;
+      showProgressToast('⚡ LOW-END MODE ON');
+    }
+  }
+}
 function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
+  adaptQuality(now);
   if (game.state === 'menu') {
     game.elapsed += dt;
     renderLobbyPreviews(game.elapsed);

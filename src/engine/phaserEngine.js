@@ -14,8 +14,13 @@ export class PhaserArenaBridge {
     this.ready = false;
     this.failed = false;
     this.latestGame = null;
-    this.curW = hostRenderer.viewW || 960;
-    this.curH = hostRenderer.viewH || 540;
+    // Render the 3D-ish world at a slightly lower internal resolution on
+    // phones and upscale it with CSS. The HUD stays full resolution, so text
+    // stays crisp while the expensive WebGL scene gets much cheaper.
+    this.renderScale = hostRenderer.lowFx ? 0.8 : 1;
+    this.curW = Math.max(320, Math.round((hostRenderer.viewW || 960) * this.renderScale));
+    this.curH = Math.max(180, Math.round((hostRenderer.viewH || 540) * this.renderScale));
+    this.lowFx = Boolean(hostRenderer.lowFx);
 
     if (typeof window === 'undefined' || typeof window.Phaser === 'undefined' || !canvas) {
       this.failed = true;
@@ -471,7 +476,7 @@ export class PhaserArenaBridge {
             node.jetGlow.setPosition(-facing * 13, 15);
             node.jetGlow.setTint(isBoost ? 0x38bdf8 : 0xff7b1c);
             node.jetGlow.setScale(0.42 + Math.random() * 0.25, 0.72 + Math.random() * 0.35);
-            if (Math.random() < 0.48) {
+            if (!bridge.lowFx && Math.random() < 0.48) {
               this.emitFire.emitParticleAt(sx - facing * 13, sy + 16, 1);
             }
           }
@@ -486,7 +491,7 @@ export class PhaserArenaBridge {
             node.muzzleOrb.setAlpha(Math.min(1, s.muzzleFlash));
             if (s.muzzleFlash > 0.72 && !s._gpuFlashed) {
               s._gpuFlashed = true;
-              this.emitSpark.explode(4, sx + mx, sy + my);
+              this.emitSpark.explode(bridge.lowFx ? 2 : 4, sx + mx, sy + my);
             }
           } else {
             s._gpuFlashed = false;
@@ -603,7 +608,7 @@ export class PhaserArenaBridge {
             g.fillCircle(p.x, p.y, 6);
             g.fillStyle(0xfef08a, 0.9);
             g.fillCircle(p.x - p.vx * 0.012, p.y - p.vy * 0.012, 4.5);
-            if (Math.random() < 0.65) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
+            if (Math.random() < (bridge.lowFx ? 0.2 : 0.65)) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
           } else if (p.kind === 'flame') {
             const a = Math.max(0.2, p.life / p.maxLife);
             g.fillStyle(a > 0.5 ? 0xffea61 : 0xff6b1a, a * 0.8);
@@ -633,9 +638,9 @@ export class PhaserArenaBridge {
           if (pt.starburst) {
             if (!pt._gpuFired) {
               pt._gpuFired = true;
-              this.emitFire.explode(22, pt.x, pt.y);
-              this.emitSpark.explode(16, pt.x, pt.y);
-              this.emitSmoke.explode(12, pt.x, pt.y);
+              this.emitFire.explode(bridge.lowFx ? 9 : 22, pt.x, pt.y);
+              this.emitSpark.explode(bridge.lowFx ? 7 : 16, pt.x, pt.y);
+              this.emitSmoke.explode(bridge.lowFx ? 5 : 12, pt.x, pt.y);
               this.spawnShockwave(pt.x, pt.y, pt.size || 72);
               const nowMs = Date.now();
               if (nowMs - this.lastShakeTrigger > 90) {
@@ -783,12 +788,12 @@ export class PhaserArenaBridge {
         for (const sp of this.mapSprites) sp.setVisible(true);
         if (this.bgSprite) this.bgSprite.setVisible(true);
 
-        this.cameras.main.setZoom(Math.max(0.05, camZ));
+        this.cameras.main.setZoom(Math.max(0.05, camZ * this.renderScale));
         this.cameras.main.centerOn(camX, camY);
 
         // Keep world-space labels screen-sized so zooming out to 6x shows the
         // whole map without shrinking names/HP bars into unreadable pixels.
-        const invZ = 1 / Math.max(0.05, camZ);
+        const invZ = 1 / Math.max(0.05, camZ * this.renderScale);
         const labelScale = 0.25 * invZ;
         for (const node of this.soldiersMap.values()) {
           node.hpGfx.setScale(invZ);
@@ -817,8 +822,17 @@ export class PhaserArenaBridge {
     }
 
     try {
+      // Phaser.AUTO guesses the renderer from browser flags and throws "Must
+      // set explicit renderType" when WebGL is unavailable (some WebViews and
+      // headless test runs). Probe once and pick explicitly so we always boot.
+      let canWebGL = false;
+      try {
+        const probe = document.createElement('canvas');
+        canWebGL = Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+      } catch { canWebGL = false; }
+      this.renderType = canWebGL ? Phaser.WEBGL : Phaser.CANVAS;
       this.game = new Phaser.Game({
-        type: Phaser.AUTO,
+        type: this.renderType,
         canvas,
         width: this.curW,
         height: this.curH,
@@ -829,7 +843,7 @@ export class PhaserArenaBridge {
         input: false,
         disableContextMenu: false,
         backgroundColor: '#0d131d',
-        antialias: true,
+        antialias: !bridge.lowFx,
         powerPreference: 'high-performance',
         banner: false,
         audio: { noAudio: true },
@@ -844,13 +858,29 @@ export class PhaserArenaBridge {
 
   resize(w, h) {
     if (this.failed || !this.game || !this.game.scale) return;
-    if (this.curW !== w || this.curH !== h) {
-      this.curW = w;
-      this.curH = h;
+    const rw = Math.max(320, Math.round(w * this.renderScale));
+    const rh = Math.max(180, Math.round(h * this.renderScale));
+    if (this.curW !== rw || this.curH !== rh) {
+      this.curW = rw;
+      this.curH = rh;
       try {
-        this.game.scale.resize(w, h);
+        this.game.scale.resize(rw, rh);
       } catch { /* ignore */ }
     }
+    // Phaser's canvas is smaller than the stage now; stretch it back to fill.
+    if (this.canvas) {
+      this.canvas.style.width = `${w}px`;
+      this.canvas.style.height = `${h}px`;
+    }
+  }
+
+  setRenderScale(scale) {
+    const next = Math.max(0.6, Math.min(1, Number(scale) || 1));
+    if (Math.abs(next - this.renderScale) < 0.01) return;
+    this.renderScale = next;
+    this.curW = 0;
+    this.curH = 0;
+    this.resize(this.host.viewW || 960, this.host.viewH || 540);
   }
 
   sync(game) {

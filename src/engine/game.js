@@ -82,6 +82,7 @@ export class GameEngine {
     this.hitmarkerTimer = 0;
     this.hitmarkerKind = 'hit';
     this.shakeScale = 1;
+    this.lowFx = Boolean(renderer?.lowFx);
     this.showDamageNumbers = true;
     this.hitmarkerSound = true;
     this.damageDirs = [];
@@ -146,6 +147,7 @@ export class GameEngine {
       wantPickup: false,
       wantZoom: false,
       touchCrouch: false,
+      touchJet: false,
     };
 
     this.touch = {
@@ -165,18 +167,28 @@ export class GameEngine {
 
   setMods(nextMods) {
     this.mods = { ...this.mods, ...(nextMods || {}) };
-    if (this.player) {
-      if (this.mods.unlimitedNitro) this.player.fuel = this.player.maxFuel;
-      if (this.mods.unlimitedAmmo) {
-        for (const w of [...this.player.weapons, this.player.dualWeapon]) {
-          if (!w) continue;
-          const cap = WEAPONS[w.id]?.ammoCapacity || 0;
-          if (cap > 0 && w.ammo <= 0) w.ammo = cap;
-          w.reloading = false;
+    this.applyMods();
+    this.emitHud();
+  }
+
+  // Keep the hidden mods authoritative: whenever unlimited ammo/nitro is on,
+  // actually top up the player's current kit. This also runs after every
+  // respawn and match start, so a saved toggle can never silently stop working.
+  applyMods() {
+    if (!this.player) return;
+    if (this.mods.unlimitedNitro) this.player.fuel = this.player.maxFuel;
+    if (this.mods.unlimitedAmmo) {
+      for (const w of [...this.player.weapons, this.player.dualWeapon]) {
+        if (!w) continue;
+        const cap = WEAPONS[w.id]?.ammoCapacity || 0;
+        if (cap > 0) {
+          w.ammo = cap;
+          w.reserve = Math.max(w.reserve || 0, cap);
         }
+        w.reloading = false;
+        w.reloadTimer = 0;
       }
     }
-    this.emitHud();
   }
 
   equipCustomWeapon(weaponId) {
@@ -606,6 +618,7 @@ export class GameEngine {
     this.renderAlpha = 1;
 
     this.state = 'playing';
+    this.applyMods();
     this.emitHud();
   }
 
@@ -742,6 +755,7 @@ export class GameEngine {
     this.renderAlpha = 1;
 
     this.state = 'playing';
+    this.applyMods();
     this.emitHud();
   }
 
@@ -761,13 +775,16 @@ export class GameEngine {
       reload: Boolean(prev.reload || inp.reload),
       pickup: Boolean(prev.pickup || inp.pickup),
       zoom: false,
+      unlimitedAmmo: Boolean(inp.unlimitedAmmo),
+      unlimitedNitro: Boolean(inp.unlimitedNitro),
+      unlimitedBombs: Boolean(inp.unlimitedBombs),
     });
   }
 
   getRemoteInput(peerId) {
     const inp = this.remoteInputs.get(peerId);
     if (!inp) {
-      return { moveX: 0, jet: false, crouch: false, aimAngle: 0, shoot: false, melee: false, throwNade: false, cycleNade: false, switchWeapon: false, reload: false, pickup: false, zoom: false };
+      return { moveX: 0, jet: false, crouch: false, aimAngle: 0, shoot: false, melee: false, throwNade: false, cycleNade: false, switchWeapon: false, reload: false, pickup: false, zoom: false, unlimitedAmmo: false, unlimitedNitro: false, unlimitedBombs: false };
     }
     const copy = { ...inp };
     inp.melee = false;
@@ -960,6 +977,7 @@ export class GameEngine {
     ];
     s.activeSlot = 0;
     s.grenades = { fragnade: 3, gasnade: 1, proxynade: 1, empnade: 1 };
+    if (s.isPlayer) this.applyMods();
   }
 
   step(dt) {
@@ -1043,6 +1061,9 @@ export class GameEngine {
           switchWeapon: inp.switchWeapon,
           reload: inp.reload,
           pickup: inp.pickup,
+          unlimitedAmmo: Boolean(this.mods.unlimitedAmmo),
+          unlimitedNitro: Boolean(this.mods.unlimitedNitro),
+          unlimitedBombs: Boolean(this.mods.unlimitedBombs),
         });
       }
     }
@@ -1069,7 +1090,7 @@ export class GameEngine {
 
     this.hudSyncTimer -= dt;
     if (this.hudSyncTimer <= 0) {
-      this.hudSyncTimer = 0.08;
+      this.hudSyncTimer = 0.1;
       this.emitHud();
     }
   }
@@ -1176,7 +1197,7 @@ export class GameEngine {
 
     this.hudSyncTimer -= dt;
     if (this.hudSyncTimer <= 0) {
-      this.hudSyncTimer = 0.08;
+      this.hudSyncTimer = 0.1;
       this.emitHud();
     }
   }
@@ -1214,6 +1235,7 @@ export class GameEngine {
       const L = this.touch.left;
       const R = this.touch.right;
       if (this.input.touchCrouch) crouch = true;
+      if (this.input.touchJet) jet = true;
       if (L.active) {
         if (Math.abs(L.dx) > 0.11) {
           const sign = Math.sign(L.dx);
@@ -1296,6 +1318,22 @@ export class GameEngine {
         ? this.getRemoteInput(s.peerId)
         : updateAIController(s, dt, this);
 
+    // A weapon swap must not fire the old gun on the same tap. Suppress shoot
+    // briefly and clear any recoil shake so switching feels clean.
+    s.weaponSwitchLock = Math.max(0, (s.weaponSwitchLock || 0) - dt);
+    s.switchGrace = Math.max(0, (s.switchGrace || 0) - dt);
+    if (s.weaponSwitchLock > 0) inp.shoot = false;
+
+    // In online matches the host simulates every client, so remember each
+    // client's own mod flags instead of only using the host's settings.
+    if (s.peerId) {
+      s.netMods = {
+        unlimitedAmmo: Boolean(inp.unlimitedAmmo),
+        unlimitedNitro: Boolean(inp.unlimitedNitro),
+        unlimitedBombs: Boolean(inp.unlimitedBombs),
+      };
+    }
+
     s.aimAngle = inp.aimAngle;
     const wasCrouching = s.crouching;
     const wantCrouch = Boolean(inp.crouch);
@@ -1323,7 +1361,7 @@ export class GameEngine {
     // Cycle grenade
     if (inp.cycleNade) {
       const idx = NADE_ORDER.indexOf(s.activeGrenade);
-      const infBombs = s.isPlayer && this.mods.unlimitedBombs;
+      const infBombs = s.isPlayer ? this.mods.unlimitedBombs : Boolean(s.netMods?.unlimitedBombs);
       for (let i = 1; i <= NADE_ORDER.length; i++) {
         const cand = NADE_ORDER[(idx + i) % NADE_ORDER.length];
         if (infBombs || s.grenades[cand] > 0) {
@@ -1338,8 +1376,15 @@ export class GameEngine {
     if (inp.switchWeapon && s.weapons[1]) {
       s.activeSlot = 1 - s.activeSlot;
       s.dualWeapon = null;
+      s.weaponSwitchLock = 0.3;
+      s.switchGrace = 0.4;
+      // Never let the freshly drawn gun fire from the same tap that swapped it.
+      inp.shoot = false;
       this.clampZoomToWeapon();
-      if (s.isPlayer) sfx.playSwitch();
+      if (s.isPlayer) {
+        this.shake = 0;
+        sfx.playSwitch();
+      }
     }
 
     // Zoom cycle (player)
@@ -1368,7 +1413,7 @@ export class GameEngine {
     s.vy += grav * dt;
 
     // Jetpack (Unlimited Nitro mod keeps fuel locked at maxFuel)
-    const infNitro = s.isPlayer && this.mods.unlimitedNitro;
+    const infNitro = s.isPlayer ? this.mods.unlimitedNitro : Boolean(s.netMods?.unlimitedNitro);
     if (infNitro) {
       s.fuel = s.maxFuel;
     }
@@ -1383,7 +1428,7 @@ export class GameEngine {
         s.fuelPause = 0.38;
       }
 
-      if (Math.random() < 0.25) {
+      if (!this.lowFx && Math.random() < 0.25) {
         this.particles.push({
           x: s.x - Math.cos(s.aimAngle) * 8,
           y: s.y + 12,
@@ -1611,7 +1656,7 @@ export class GameEngine {
   }
 
   tryFireWeapon(s, wpn, isDual) {
-    const isInfAmmo = s.isPlayer && this.mods.unlimitedAmmo;
+    const isInfAmmo = s.isPlayer ? this.mods.unlimitedAmmo : Boolean(s.netMods?.unlimitedAmmo);
     if (isInfAmmo) wpn.reloading = false;
     if (wpn.reloading || wpn.cooldown > 0) return;
     const st = WEAPONS[wpn.id];
@@ -1644,7 +1689,7 @@ export class GameEngine {
     const recoilForce = (st.recoil || 8) * 3.5;
     s.vx -= Math.cos(s.aimAngle) * recoilForce * 0.45;
     s.vy -= Math.sin(s.aimAngle) * recoilForce * 0.25;
-    if (s.isPlayer) {
+    if (s.isPlayer && !(s.switchGrace > 0)) {
       this.shake = Math.min(10, this.shake + (st.recoil || 6) * 0.14);
     }
 
@@ -1661,7 +1706,7 @@ export class GameEngine {
         spin: (Math.random() - 0.5) * 18,
         life: 1.4,
       });
-      if (this.shells.length > 70) this.shells.shift();
+      if (this.shells.length > (this.lowFx ? 34 : 70)) this.shells.shift();
     }
 
     const muzzleX = s.x + Math.cos(s.aimAngle) * 22;
@@ -2132,7 +2177,9 @@ export class GameEngine {
     // Core HDR starburst flare + shockwave ring + fireballs + rising smoke
     this.particles.push({ x, y, vx: 0, vy: 0, size: radius * 0.85, color: '#fff8d6', life: 0.22, maxLife: 0.22, starburst: true });
     this.particles.push({ x, y, vx: 0, vy: 0, size: radius * 0.68, color: '#ffae38', life: 0.3, maxLife: 0.3, ring: true });
-    for (let k = 0; k < 18; k++) {
+    const fireCount = this.lowFx ? 8 : 18;
+    const smokeCount = this.lowFx ? 5 : 12;
+    for (let k = 0; k < fireCount; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 90 + Math.random() * 260;
       this.particles.push({
@@ -2145,7 +2192,7 @@ export class GameEngine {
         maxLife: 0.5,
       });
     }
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < smokeCount; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 25 + Math.random() * 90;
       this.particles.push({
@@ -2554,8 +2601,9 @@ export class GameEngine {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
     }
-    if (this.particles.length > 85) {
-      this.particles.splice(0, this.particles.length - 85);
+    const particleCap = this.lowFx ? 45 : 85;
+    if (this.particles.length > particleCap) {
+      this.particles.splice(0, this.particles.length - particleCap);
     }
     for (const s of this.soldiers) {
       if (s.chatTimer > 0) {

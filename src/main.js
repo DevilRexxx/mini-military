@@ -120,6 +120,8 @@ const DEFAULT_PROFILE = {
   },
   hudPrefs: {
     btnScale: 1,
+    hudSize: 1,
+    graphics: 'auto',
     opacity: 1,
     leftStickRadius: 58,
     rightStickRadius: 62,
@@ -1469,11 +1471,28 @@ function syncLandscapeStage() {
   stageEl.style.left = isRotatedLandscape ? `${vw}px` : '0px';
   renderer.viewW = w;
   renderer.viewH = h;
+  // CSS pixels are already density-independent (a 12px font is roughly the
+  // same physical size on every phone), so the HUD must NOT be multiplied by
+  // a resolution/DPI ratio. Doing that made phones show a tiny HUD and tablets
+  // a huge one. Keep one fixed baseline and let the user slider adjust it.
+  const autoScale = 1;
+  const userScale = Math.max(0.8, Math.min(1.25, Number(profile?.hudPrefs?.hudSize) || 1));
+  const hudScale = autoScale * userScale;
+  document.documentElement.style.setProperty('--hud-scale', hudScale.toFixed(3));
+  renderer.uiScale = hudScale;
 }
 
 function toStageCoords(clientX, clientY) {
   if (!isRotatedLandscape) return { x: clientX, y: clientY };
   return { x: clientY, y: window.innerWidth - clientX };
+}
+
+// HUD buttons live inside a zoomed layer, so their layout offsets are in
+// unzoomed HUD pixels. Use this only while dragging HUD elements.
+function toHudCoords(clientX, clientY) {
+  const pt = toStageCoords(clientX, clientY);
+  const s = renderer.uiScale || 1;
+  return { x: pt.x / s, y: pt.y / s };
 }
 
 async function enterLandscapeFullscreen() {
@@ -1960,6 +1979,7 @@ const game = new GameEngine(renderer, updateHud, handleMatchEnd);
 // Debug hook for local smoke tests only; normal players never see it.
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('debug')) {
   window.game = game;
+  window.renderer = renderer;
 }
 
 // ================== BUILD CHOOSE-A-MAP GRID (10 AUTHENTIC MAPS) ==================
@@ -2091,6 +2111,19 @@ function syncModButtons() {
     const key = btn.dataset.mod;
     btn.classList.toggle('active', Boolean(profile.mods[key]));
   });
+  const badge = document.getElementById('setupAmmoNitro');
+  if (badge) {
+    const ammo = profile.mods.unlimitedAmmo !== false;
+    const nitro = profile.mods.unlimitedNitro !== false;
+    badge.textContent = ammo && nitro
+      ? '∞ Unlimited ON'
+      : ammo
+        ? '∞ Ammo • Nitro OFF'
+        : nitro
+          ? 'Ammo OFF • ∞ Nitro'
+          : '⚠ Unlimited OFF';
+    badge.style.color = ammo && nitro ? '#4ade80' : '#fbbf24';
+  }
 }
 
 document.querySelectorAll('.mod-btn').forEach((btn) => {
@@ -2162,6 +2195,8 @@ function launchGame() {
   lastHudWpnKey = '';
   lastHudNadeKey = '';
   game.input.touchCrouch = false;
+  game.input.touchJet = false;
+  document.getElementById('tJet')?.classList.remove('active');
   const tcBtn = document.getElementById('tCrouch');
   if (tcBtn) tcBtn.classList.remove('active');
   setModeSelection(selectedMode);
@@ -2325,6 +2360,8 @@ function launchMultiplayerFromCfg(cfg, isHost) {
   lastHudWpnKey = '';
   lastHudNadeKey = '';
   game.input.touchCrouch = false;
+  game.input.touchJet = false;
+  document.getElementById('tJet')?.classList.remove('active');
   const tcBtn = document.getElementById('tCrouch');
   if (tcBtn) tcBtn.classList.remove('active');
 
@@ -2621,6 +2658,9 @@ function applyHudPrefs() {
   const damageNumbers = hp.damageNumbers !== false;
   const hitmarkerSound = hp.hitmarkerSound !== false;
   const killcam = hp.killcam !== false;
+  const graphics = hp.graphics === 'low' || hp.graphics === 'high' ? hp.graphics : 'auto';
+  renderer.applyQuality(graphics);
+  game.lowFx = renderer.lowFx;
   const voiceLines = hp.voiceLines !== false;
   const voicePack = hp.voicePack !== false;
   voice.setEnabled(voiceLines);
@@ -2689,6 +2729,20 @@ function applyHudPrefs() {
   const cLeftS = document.getElementById('custLeftRad');
   const cRightS = document.getElementById('custRightRad');
   if (sScale) { sScale.value = scale; document.getElementById('valBtnScale').textContent = `${scale.toFixed(2)}x`; }
+  const sHud = document.getElementById('setHudSize');
+  if (sHud) {
+    const hs = Number(profile.hudPrefs?.hudSize) || 1;
+    sHud.value = hs;
+    const hv = document.getElementById('valHudSize');
+    if (hv) hv.textContent = `${hs.toFixed(2)}x`;
+  }
+  const sGfx = document.getElementById('setGraphicsQuality');
+  if (sGfx) {
+    const gfx = ['low', 'high', 'auto'].includes(profile.hudPrefs?.graphics) ? profile.hudPrefs.graphics : 'auto';
+    sGfx.value = gfx;
+    const gv = document.getElementById('valGraphicsQuality');
+    if (gv) gv.textContent = gfx.toUpperCase();
+  }
   if (sOp) { sOp.value = op; document.getElementById('valHudOpacity').textContent = `${Math.round(op * 100)}%`; }
   if (sLeft) { sLeft.value = leftR; document.getElementById('valLeftStickRadius').textContent = `${leftR}px`; }
   if (sRight) { sRight.value = rightR; document.getElementById('valRightStickRadius').textContent = `${rightR}px`; }
@@ -2805,6 +2859,21 @@ bindPrefRange('setRightStickRadius', 'rightStickRadius');
 bindPrefRange('custRightRad', 'rightStickRadius');
 bindPrefRange('setShakeScale', 'shakeScale');
 bindPrefRange('setKillfeedScale', 'killfeedScale');
+
+document.getElementById('setHudSize')?.addEventListener('input', (e) => {
+  profile.hudPrefs.hudSize = Math.max(0.8, Math.min(1.25, Number(e.target.value) || 1));
+  saveProfile();
+  syncLandscapeStage();
+  applyHudPrefs();
+});
+
+document.getElementById('setGraphicsQuality')?.addEventListener('change', (e) => {
+  const val = ['low', 'high', 'auto'].includes(e.target.value) ? e.target.value : 'auto';
+  profile.hudPrefs.graphics = val;
+  saveProfile();
+  applyHudPrefs();
+  showProgressToast(val === 'low' ? '⚡ GRAPHICS: LOW' : val === 'high' ? '✨ GRAPHICS: HIGH' : '⚙ GRAPHICS: AUTO');
+});
 
 document.getElementById('setDamageNumbers')?.addEventListener('click', () => {
   profile.hudPrefs.damageNumbers = !(profile.hudPrefs.damageNumbers !== false);
@@ -3024,7 +3093,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
     e.stopPropagation();
     dragBtn = btn;
     dragKind = 'btn';
-    const pt = toStageCoords(e.clientX, e.clientY);
+    const pt = toHudCoords(e.clientX, e.clientY);
     dragOffX = pt.x - btn.offsetLeft;
     dragOffY = pt.y - btn.offsetTop;
   });
@@ -3038,7 +3107,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
     e.stopPropagation();
     dragBtn = el;
     dragKind = id === 'custLeftStick' ? 'leftStick' : 'rightStick';
-    const pt = toStageCoords(e.clientX, e.clientY);
+    const pt = toHudCoords(e.clientX, e.clientY);
     const r = el.offsetWidth * 0.5;
     dragOffX = pt.x - (el.offsetLeft + r);
     dragOffY = pt.y - (el.offsetTop + r);
@@ -3046,7 +3115,7 @@ document.querySelectorAll('#touchActions .t-btn').forEach((btn) => {
 });
 window.addEventListener('pointermove', (e) => {
   if (!isCustomizingHud || !dragBtn) return;
-  const pt = toStageCoords(e.clientX, e.clientY);
+  const pt = toHudCoords(e.clientX, e.clientY);
   const w = renderer.viewW || 960;
   const h = renderer.viewH || 540;
   if (dragKind === 'btn') {
@@ -3381,6 +3450,30 @@ bindTouchBtn('tSwap', () => { game.input.wantSwitch = true; });
 bindTouchBtn('tCycleNade', () => { game.input.wantCycleNade = true; });
 bindTouchBtn('tNade', () => { game.input.wantGrenade = true; });
 bindTouchBtn('tMelee', () => { game.input.wantMelee = true; });
+
+// Hold-to-jet button so mobile players do not need to discover the
+// "push the left stick up" gesture (especially with Unlimited Nitro).
+const tJetBtn = document.getElementById('tJet');
+if (tJetBtn) {
+  const setTouchJet = (on) => {
+    game.input.touchJet = Boolean(on);
+    tJetBtn.classList.toggle('active', Boolean(on));
+  };
+  tJetBtn.addEventListener('touchstart', (e) => {
+    if (isCustomizingHud) return;
+    e.preventDefault();
+    e.stopPropagation();
+    sfx.ensureContext();
+    setTouchJet(true);
+  }, { passive: false });
+  const release = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setTouchJet(false);
+  };
+  tJetBtn.addEventListener('touchend', release, { passive: false });
+  tJetBtn.addEventListener('touchcancel', release, { passive: false });
+}
 const tCrouchBtn = document.getElementById('tCrouch');
 if (tCrouchBtn) {
   let lastCrouchTs = 0;
@@ -3540,10 +3633,59 @@ window.addEventListener('touchcancel', endTouch);
 
 // Main 60fps loop
 let lastTime = performance.now();
+let fpsFrames = 0;
+let fpsStart = performance.now();
+let slowSeconds = 0;
+let slowLowSeconds = 0;
+let lastWasPlaying = false;
+function adaptQuality(now) {
+  if (game.state !== 'playing') {
+    fpsFrames = 0;
+    fpsStart = now;
+    slowSeconds = 0;
+    slowLowSeconds = 0;
+    lastWasPlaying = false;
+    return;
+  }
+  if (!lastWasPlaying) {
+    lastWasPlaying = true;
+    fpsFrames = 0;
+    fpsStart = now;
+    slowSeconds = 0;
+    slowLowSeconds = 0;
+    return;
+  }
+  fpsFrames++;
+  const span = now - fpsStart;
+  if (span < 1000) return;
+  const fps = (fpsFrames * 1000) / span;
+  fpsFrames = 0;
+  fpsStart = now;
+  if (renderer.qualityMode && renderer.qualityMode !== 'auto') return;
+  if (fps < 50) slowSeconds++;
+  else slowSeconds = 0;
+  if (slowSeconds >= 2 && !renderer.lowFx) {
+    renderer.setLowFx(true);
+    game.lowFx = true;
+    showProgressToast('⚡ PERFORMANCE MODE ON');
+  }
+  // Still slow with the light effect set: render the world at a lower
+  // internal resolution too. The HUD stays full resolution.
+  if (renderer.lowFx && !renderer.minimumFx) {
+    if (fps < 45) slowLowSeconds++;
+    else slowLowSeconds = 0;
+    if (slowLowSeconds >= 3) {
+      renderer.setMinimumFx(true);
+      game.lowFx = true;
+      showProgressToast('⚡ LOW-END MODE ON');
+    }
+  }
+}
 function loop(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
 
+  adaptQuality(now);
   if (game.state === 'menu') {
     game.elapsed += dt;
     renderLobbyPreviews(game.elapsed);
