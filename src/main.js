@@ -23,6 +23,10 @@ import { randomRoomCode, RoomNetwork } from './net/roomNet.js';
 const stageEl = document.getElementById('stage');
 const canvas = document.getElementById('gameCanvas');
 const renderer = new GameRenderer(canvas);
+try {
+  const engineTag = document.getElementById('engineTag');
+  if (engineTag) engineTag.textContent = renderer.usingGPU ? 'GPU' : '2D';
+} catch { /* ignore */ }
 
 // HUD & Overlays
 const hud = document.getElementById('hud');
@@ -2743,6 +2747,14 @@ function applyHudPrefs() {
     const gv = document.getElementById('valGraphicsQuality');
     if (gv) gv.textContent = gfx.toUpperCase();
   }
+  const sEngine = document.getElementById('setGraphicsEngine');
+  if (sEngine) {
+    let eng = 'auto';
+    try { eng = localStorage.getItem('mm_gfx_engine') || 'auto'; } catch { /* ignore */ }
+    sEngine.value = ['auto', 'gpu', '2d'].includes(eng) ? eng : 'auto';
+    const ev = document.getElementById('valGraphicsEngine');
+    if (ev) ev.textContent = sEngine.value.toUpperCase();
+  }
   if (sOp) { sOp.value = op; document.getElementById('valHudOpacity').textContent = `${Math.round(op * 100)}%`; }
   if (sLeft) { sLeft.value = leftR; document.getElementById('valLeftStickRadius').textContent = `${leftR}px`; }
   if (sRight) { sRight.value = rightR; document.getElementById('valRightStickRadius').textContent = `${rightR}px`; }
@@ -2873,6 +2885,16 @@ document.getElementById('setGraphicsQuality')?.addEventListener('change', (e) =>
   saveProfile();
   applyHudPrefs();
   showProgressToast(val === 'low' ? '⚡ GRAPHICS: LOW' : val === 'high' ? '✨ GRAPHICS: HIGH' : '⚙ GRAPHICS: AUTO');
+});
+
+document.getElementById('setGraphicsEngine')?.addEventListener('change', (e) => {
+  const val = ['auto', 'gpu', '2d'].includes(e.target.value) ? e.target.value : 'auto';
+  try { localStorage.setItem('mm_gfx_engine', val); } catch { /* ignore */ }
+  const ev = document.getElementById('valGraphicsEngine');
+  if (ev) ev.textContent = val.toUpperCase();
+  showProgressToast(val === '2d' ? '🛡 SAFE 2D RENDERER' : val === 'gpu' ? '✨ GPU RENDERER' : '⚙ ENGINE: AUTO');
+  // The renderer is created once at boot, so reload to switch cleanly.
+  setTimeout(() => { try { location.reload(); } catch { /* ignore */ } }, 500);
 });
 
 document.getElementById('setDamageNumbers')?.addEventListener('click', () => {

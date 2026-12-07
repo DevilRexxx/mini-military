@@ -178,6 +178,7 @@
             <div class="mm-title-stack">
               <div class="mm-title">MINI <span class="mm-subver">MILITARY</span></div>
               <div class="mm-subtitle">TACTICAL ARENA COMBAT</div>
+              <div class="mm-build">BUILD v50 · <span id="engineTag">AUTO</span></div>
             </div>
           </div>
 
@@ -761,6 +762,15 @@
                 <option value="low">LOW (Best FPS)</option>
               </select>
               <strong id="valGraphicsQuality">AUTO</strong>
+            </div>
+            <div class="set-row">
+              <span>Graphics Engine</span>
+              <select id="setGraphicsEngine" class="voice-select" aria-label="Graphics engine">
+                <option value="auto">AUTO (2D on phones)</option>
+                <option value="gpu">GPU (WebGL)</option>
+                <option value="2d">SAFE 2D</option>
+              </select>
+              <strong id="valGraphicsEngine">AUTO</strong>
             </div>
             <div class="set-row toggle-row">
               <span>Damage Numbers</span>

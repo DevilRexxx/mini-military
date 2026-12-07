@@ -534,6 +534,15 @@ h1, h2, .mm-title, .mm-btn strong, .ammo-bar-btn, .badge, .streak-banner, .cente
   margin-top: 2px;
 }
 
+.mm-build {
+  margin-top: 3px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  color: #7c93a8;
+  opacity: 0.85;
+}
+
 .home-tools { display: flex; gap: 5px; }
 
 .home-tools-glass {

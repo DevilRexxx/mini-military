@@ -2052,7 +2052,24 @@ export class GameRenderer {
     this.ctx = null;
 
     const hasPhaser = typeof window !== 'undefined' && typeof window.Phaser !== 'undefined' && Boolean(canvas);
-    if (hasPhaser) {
+
+    // Renderer choice. WebGL looks great but a few Android GPUs silently fail
+    // to upload the procedural canvas textures (map chunks, soldiers), which
+    // left players with an empty starfield. Phones now default to the proven
+    // 2D canvas renderer; desktops keep the GPU scene. Override with
+    // Settings -> Graphics Engine, or ?gpu=1 / ?safe=1 in the URL.
+    let enginePref = 'auto';
+    try { enginePref = localStorage.getItem('mm_gfx_engine') || 'auto'; } catch { /* ignore */ }
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('gpu') === '1') enginePref = 'gpu';
+      else if (q.get('safe') === '1' || q.get('renderer') === '2d') enginePref = '2d';
+    } catch { /* ignore */ }
+    this.enginePref = enginePref;
+    const handheld = mobile || (Number(nav.maxTouchPoints) > 0 && smallScreen);
+    this.usingGPU = hasPhaser && (enginePref === 'gpu' || (enginePref !== '2d' && !handheld));
+
+    if (this.usingGPU) {
       this.phaser = new PhaserArenaBridge(canvas, this, {
         THEMES,
         SUIT_PRESETS,
@@ -2065,6 +2082,7 @@ export class GameRenderer {
         drawDetailedGrenade,
       });
     } else if (canvas) {
+      // Make sure we do not keep the GPU scene around when 2D was requested.
       this.ctx = canvas.getContext('2d');
     }
 
