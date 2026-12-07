@@ -21,6 +21,8 @@ export class PhaserArenaBridge {
     this.curW = Math.max(320, Math.round((hostRenderer.viewW || 960) * this.renderScale));
     this.curH = Math.max(180, Math.round((hostRenderer.viewH || 540) * this.renderScale));
     this.lowFx = Boolean(hostRenderer.lowFx);
+    this.minimumFx = Boolean(hostRenderer.minimumFx);
+    this.active = true;
 
     if (typeof window === 'undefined' || typeof window.Phaser === 'undefined' || !canvas) {
       this.failed = true;
@@ -103,6 +105,11 @@ export class PhaserArenaBridge {
           }).setDepth(22);
 
           bridge.ready = true;
+          // The menu may have already asked the bridge to idle before Phaser
+          // finished booting; honour that so we do not burn a hidden 60fps.
+          if (!bridge.active && bridge.game?.loop) {
+            try { bridge.game.loop.sleep(); } catch { /* ignore */ }
+          }
         } catch (err) {
           console.error('Phaser create fallback:', err);
           bridge.ready = false;
@@ -476,7 +483,7 @@ export class PhaserArenaBridge {
             node.jetGlow.setPosition(-facing * 13, 15);
             node.jetGlow.setTint(isBoost ? 0x38bdf8 : 0xff7b1c);
             node.jetGlow.setScale(0.42 + Math.random() * 0.25, 0.72 + Math.random() * 0.35);
-            if (!bridge.lowFx && Math.random() < 0.48) {
+            if (!bridge.lowFx && !bridge.minimumFx && Math.random() < 0.48) {
               this.emitFire.emitParticleAt(sx - facing * 13, sy + 16, 1);
             }
           }
@@ -491,26 +498,41 @@ export class PhaserArenaBridge {
             node.muzzleOrb.setAlpha(Math.min(1, s.muzzleFlash));
             if (s.muzzleFlash > 0.72 && !s._gpuFlashed) {
               s._gpuFlashed = true;
-              this.emitSpark.explode(bridge.lowFx ? 2 : 4, sx + mx, sy + my);
+              this.emitSpark.explode(bridge.minimumFx ? 0 : bridge.lowFx ? 2 : 4, sx + mx, sy + my);
             }
           } else {
             s._gpuFlashed = false;
           }
 
-          node.nameTxt.setText(s.name || 'Commando');
-          node.nameTxt.setColor(s.isPlayer ? '#86efac' : '#f8fafc');
-          node.hpGfx.clear();
-          if (!s.isPlayer) {
-            const pct = Math.max(0, Math.min(1, s.hp / Math.max(1, s.maxHp)));
-            node.hpGfx.fillStyle(0x0a0d14, 0.78);
-            node.hpGfx.fillRect(-19, -39, 38, 6);
-            node.hpGfx.fillStyle(pct > 0.5 ? 0x43d96b : pct > 0.25 ? 0xf5b324 : 0xff3b3b, 1);
-            node.hpGfx.fillRect(-18, -38, 36 * pct, 4);
+          const nameVal = s.name || 'Commando';
+          if (node._name !== nameVal) {
+            node._name = nameVal;
+            node.nameTxt.setText(nameVal);
+          }
+          const nameColor = s.isPlayer ? '#86efac' : '#f8fafc';
+          if (node._nameColor !== nameColor) {
+            node._nameColor = nameColor;
+            node.nameTxt.setColor(nameColor);
+          }
+          const hpKey = s.isPlayer ? -1 : Math.round(s.hp * 4);
+          if (node._hpKey !== hpKey) {
+            node._hpKey = hpKey;
+            node.hpGfx.clear();
+            if (!s.isPlayer) {
+              const pct = Math.max(0, Math.min(1, s.hp / Math.max(1, s.maxHp)));
+              node.hpGfx.fillStyle(0x0a0d14, 0.78);
+              node.hpGfx.fillRect(-19, -39, 38, 6);
+              node.hpGfx.fillStyle(pct > 0.5 ? 0x43d96b : pct > 0.25 ? 0xf5b324 : 0xff3b3b, 1);
+              node.hpGfx.fillRect(-18, -38, 36 * pct, 4);
+            }
           }
 
           if (s.chatText && s.chatTimer > 0) {
+            if (node._chat !== s.chatText) {
+              node._chat = s.chatText;
+              node.chatTxt.setText(s.chatText);
+            }
             node.chatTxt.setVisible(true);
-            node.chatTxt.setText(s.chatText);
           } else {
             node.chatTxt.setVisible(false);
           }
@@ -608,7 +630,7 @@ export class PhaserArenaBridge {
             g.fillCircle(p.x, p.y, 6);
             g.fillStyle(0xfef08a, 0.9);
             g.fillCircle(p.x - p.vx * 0.012, p.y - p.vy * 0.012, 4.5);
-            if (Math.random() < (bridge.lowFx ? 0.2 : 0.65)) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
+            if (!bridge.minimumFx && Math.random() < (bridge.lowFx ? 0.2 : 0.65)) this.emitSmoke.emitParticleAt(p.x, p.y, 1);
           } else if (p.kind === 'flame') {
             const a = Math.max(0.2, p.life / p.maxLife);
             g.fillStyle(a > 0.5 ? 0xffea61 : 0xff6b1a, a * 0.8);
@@ -638,9 +660,9 @@ export class PhaserArenaBridge {
           if (pt.starburst) {
             if (!pt._gpuFired) {
               pt._gpuFired = true;
-              this.emitFire.explode(bridge.lowFx ? 9 : 22, pt.x, pt.y);
-              this.emitSpark.explode(bridge.lowFx ? 7 : 16, pt.x, pt.y);
-              this.emitSmoke.explode(bridge.lowFx ? 5 : 12, pt.x, pt.y);
+              this.emitFire.explode(bridge.minimumFx ? 5 : bridge.lowFx ? 9 : 22, pt.x, pt.y);
+              this.emitSpark.explode(bridge.minimumFx ? 3 : bridge.lowFx ? 7 : 16, pt.x, pt.y);
+              this.emitSmoke.explode(bridge.minimumFx ? 2 : bridge.lowFx ? 5 : 12, pt.x, pt.y);
               this.spawnShockwave(pt.x, pt.y, pt.size || 72);
               const nowMs = Date.now();
               if (nowMs - this.lastShakeTrigger > 90) {
@@ -885,5 +907,21 @@ export class PhaserArenaBridge {
 
   sync(game) {
     this.latestGame = game;
+  }
+
+  // Stop Phaser's own render/physics loop while the player is in the menus or
+  // on a results overlay. The DOM menu keeps animating, so this only removes
+  // wasted GPU/CPU work behind it (a big win on phones and tablets).
+  setActive(on) {
+    const want = Boolean(on);
+    this.active = want;
+    if (this.failed || !this.game || !this.game.loop) return;
+    // Reconcile with the real TimeStep state instead of trusting a flag:
+    // Phaser may start its loop after this bridge was already told to idle.
+    const running = this.game.loop.running !== false;
+    try {
+      if (want && !running) this.game.loop.wake();
+      else if (!want && running) this.game.loop.sleep();
+    } catch { /* ignore */ }
   }
 }

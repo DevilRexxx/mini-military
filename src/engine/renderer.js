@@ -2672,6 +2672,7 @@ export class GameRenderer {
     this.lowFx = Boolean(on);
     if (this.phaser) {
       this.phaser.lowFx = this.lowFx;
+      this.phaser.minimumFx = this.minimumFx;
       this.phaser.setRenderScale(this.lowFx ? 0.8 : 1);
     }
   }
@@ -2680,6 +2681,7 @@ export class GameRenderer {
     this.minimumFx = Boolean(on);
     if (this.phaser) {
       this.phaser.lowFx = true;
+      this.phaser.minimumFx = this.minimumFx;
       this.phaser.setRenderScale(this.minimumFx ? 0.66 : 0.8);
     }
   }
@@ -2693,11 +2695,21 @@ export class GameRenderer {
   }
 
   render(game) {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // The lobby backdrop only needs ~30fps; skipping alternate paints halves
+    // the canvas work while the DOM menu animation still looks smooth.
+    if (game.state === 'menu') {
+      if (this._menuPaintAt && nowMs - this._menuPaintAt < 33) return;
+      this._menuPaintAt = nowMs;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, this.lowFx ? 1 : 1.35);
     const w = this.viewW;
     const h = this.viewH;
 
     if (this.phaser && !this.phaser.failed) {
+      // Sleep the Phaser scene outside live gameplay so menus, shops and the
+      // results screen do not pay for a hidden 60fps WebGL render.
+      this.phaser.setActive(game.state === 'playing' || game.state === 'paused');
       this.phaser.resize(w, h);
       this.phaser.sync(game);
       if (this.uiCanvas && this.uiCtx) {

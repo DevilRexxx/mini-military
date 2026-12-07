@@ -24,6 +24,18 @@ const BOT_COLORS = [
 
 const NADE_ORDER = ['fragnade', 'gasnade', 'proxynade', 'empnade'];
 
+// Global gun-damage tuning. Base weapon numbers stay untouched so every gun
+// keeps its relative feel, but firearms hit ~30% harder and headshots deal a
+// real bonus (previously headshots only changed the hitmarker/kill feed).
+const GUN_DAMAGE_SCALE = 1.3;
+const HEADSHOT_MULT = 1.6;
+// Grenades, melee and the already-lethal rocket launchers keep their tuned
+// numbers; everything bullet/saw based gets the global boost.
+const NON_GUN_DAMAGE = new Set([
+  'fragnade', 'gasnade', 'proxynade', 'empnade', 'airstrike', 'outofbounds',
+  'rg6', 'smaw', 'melee', 'machete',
+]);
+
 // Team modes share friendly-fire rules, team scores and objective state.
 const TEAM_MODES = new Set(['tdm', 'domination', 'ctf']);
 const CTF_CAPTURE_LIMIT = 3;
@@ -2261,7 +2273,6 @@ export class GameEngine {
       return;
     }
 
-    target.hp -= amount;
     target.regenDelay = 4.2;
     target.damageFlash = 1.0;
     if (attacker && attacker.id !== target.id) {
@@ -2272,6 +2283,15 @@ export class GameEngine {
     const noHeadshotWeapon = weaponId === 'melee' || weaponId === 'machete' || weaponId === 'gasnade'
       || weaponId === 'airstrike' || weaponId === 'emp' || weaponId === 'outofbounds';
     const headshotHit = !noHeadshotWeapon && hitY != null && hitY <= target.y - 14;
+
+    // Apply the gun damage scale + headshot bonus once, so the HP loss, the
+    // floating damage number and career stats all agree.
+    if (!NON_GUN_DAMAGE.has(weaponId)) {
+      amount = Math.round(amount * GUN_DAMAGE_SCALE * (headshotHit ? HEADSHOT_MULT : 1));
+    } else {
+      amount = Math.round(amount);
+    }
+    target.hp -= amount;
 
     if (attacker?.isPlayer && target.id !== attacker.id && this.matchStats
       && !['fragnade', 'gasnade', 'proxynade', 'empnade', 'smaw', 'rg6', 'airstrike', 'melee', 'machete', 'outofbounds'].includes(weaponId)) {
