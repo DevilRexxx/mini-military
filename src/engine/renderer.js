@@ -2707,9 +2707,8 @@ export class GameRenderer {
     const h = this.viewH;
 
     if (this.phaser && !this.phaser.failed) {
-      // Sleep the Phaser scene outside live gameplay so menus, shops and the
-      // results screen do not pay for a hidden 60fps WebGL render.
-      this.phaser.setActive(game.state === 'playing' || game.state === 'paused');
+      // Keep the GPU loop alive during live play; never leave it dormant.
+      if (game.state === 'playing' || game.state === 'paused') this.phaser.ensureRunning();
       this.phaser.resize(w, h);
       this.phaser.sync(game);
       if (this.uiCanvas && this.uiCtx) {

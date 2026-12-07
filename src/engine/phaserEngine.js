@@ -22,7 +22,6 @@ export class PhaserArenaBridge {
     this.curH = Math.max(180, Math.round((hostRenderer.viewH || 540) * this.renderScale));
     this.lowFx = Boolean(hostRenderer.lowFx);
     this.minimumFx = Boolean(hostRenderer.minimumFx);
-    this.active = true;
 
     if (typeof window === 'undefined' || typeof window.Phaser === 'undefined' || !canvas) {
       this.failed = true;
@@ -105,11 +104,6 @@ export class PhaserArenaBridge {
           }).setDepth(22);
 
           bridge.ready = true;
-          // The menu may have already asked the bridge to idle before Phaser
-          // finished booting; honour that so we do not burn a hidden 60fps.
-          if (!bridge.active && bridge.game?.loop) {
-            try { bridge.game.loop.sleep(); } catch { /* ignore */ }
-          }
         } catch (err) {
           console.error('Phaser create fallback:', err);
           bridge.ready = false;
@@ -909,19 +903,15 @@ export class PhaserArenaBridge {
     this.latestGame = game;
   }
 
-  // Stop Phaser's own render/physics loop while the player is in the menus or
-  // on a results overlay. The DOM menu keeps animating, so this only removes
-  // wasted GPU/CPU work behind it (a big win on phones and tablets).
-  setActive(on) {
-    const want = Boolean(on);
-    this.active = want;
+  // Safety net: if anything ever paused Phaser's TimeStep, make sure it is
+  // running again before we hand the frame to it. We deliberately do NOT sleep
+  // the loop from the game loop anymore - on some Android WebViews the wake
+  // did not restart rendering, which left the arena blank. The scene already
+  // short-circuits its heavy sync work while in menus.
+  ensureRunning() {
     if (this.failed || !this.game || !this.game.loop) return;
-    // Reconcile with the real TimeStep state instead of trusting a flag:
-    // Phaser may start its loop after this bridge was already told to idle.
-    const running = this.game.loop.running !== false;
-    try {
-      if (want && !running) this.game.loop.wake();
-      else if (!want && running) this.game.loop.sleep();
-    } catch { /* ignore */ }
+    if (this.game.loop.running === false) {
+      try { this.game.loop.wake(); } catch { /* ignore */ }
+    }
   }
 }
