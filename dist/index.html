@@ -3437,7 +3437,7 @@ body.deathcam #touchActions { opacity: 0.35; }
             <div class="mm-title-stack">
               <div class="mm-title">MINI <span class="mm-subver">MILITARY</span></div>
               <div class="mm-subtitle">TACTICAL ARENA COMBAT</div>
-              <div class="mm-build">BUILD v50 · <span id="engineTag">AUTO</span></div>
+              <div class="mm-build">BUILD v51 · <span id="engineTag">AUTO</span></div>
             </div>
           </div>
 
@@ -4685,7 +4685,7 @@ const WEAPONS = {
   },
   "m93ba": {
     "id": "m93ba",
-    "damage": 75,
+    "damage": 80,
     "ammoCapacity": 4,
     "ammoReserve": 20,
     "startingAmmo": 4,
@@ -4947,7 +4947,7 @@ const WEAPONS = {
   },
   "sawgun": {
     "id": "sawgun",
-    "damage": 20,
+    "damage": 85,
     "ammoCapacity": 1,
     "ammoReserve": 12,
     "startingAmmo": 1,
@@ -14649,11 +14649,13 @@ class GameEngine {
           prevY: muzzleY,
           vx: Math.cos(ang) * 720 * speedMult,
           vy: Math.sin(ang) * 720 * speedMult,
-          damage: 45,
+          damage: 85,
           bounces: 4,
           spin: 0,
-          life: 2.6 * rangeMult,
-          maxLife: 2.6 * rangeMult,
+          // Long-range saw blade: +3.4s of flight time so it can cross the
+          // whole arena and ricochet between walls before expiring.
+          life: 6.0 * rangeMult,
+          maxLife: 6.0 * rangeMult,
         });
       } else if (wpn.id === 'emp') {
         this.projectiles.push({

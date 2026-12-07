@@ -392,7 +392,7 @@ export const WEAPONS = {
   },
   "m93ba": {
     "id": "m93ba",
-    "damage": 75,
+    "damage": 80,
     "ammoCapacity": 4,
     "ammoReserve": 20,
     "startingAmmo": 4,
@@ -654,7 +654,7 @@ export const WEAPONS = {
   },
   "sawgun": {
     "id": "sawgun",
-    "damage": 20,
+    "damage": 85,
     "ammoCapacity": 1,
     "ammoReserve": 12,
     "startingAmmo": 1,

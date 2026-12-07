@@ -1809,11 +1809,13 @@ export class GameEngine {
           prevY: muzzleY,
           vx: Math.cos(ang) * 720 * speedMult,
           vy: Math.sin(ang) * 720 * speedMult,
-          damage: 45,
+          damage: 85,
           bounces: 4,
           spin: 0,
-          life: 2.6 * rangeMult,
-          maxLife: 2.6 * rangeMult,
+          // Long-range saw blade: +3.4s of flight time so it can cross the
+          // whole arena and ricochet between walls before expiring.
+          life: 6.0 * rangeMult,
+          maxLife: 6.0 * rangeMult,
         });
       } else if (wpn.id === 'emp') {
         this.projectiles.push({
